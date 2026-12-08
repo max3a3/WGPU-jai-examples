@@ -32,3 +32,9 @@ The project includes ports, adaptations, reference code, or other material based
 - [wgpu-matrix](https://github.com/greggman/wgpu-matrix) — MIT License, copyright Gregg Tavares.
 
 Consult the linked upstream license files for the complete terms: [TypeGPU](https://github.com/software-mansion/TypeGPU/blob/main/LICENSE), [ogpu](https://github.com/oframe/ogpu/blob/main/LICENSE), [WebGPU Fundamentals](https://github.com/webgpu/webgpufundamentals/blob/main/LICENSE), [webgpu-utils](https://github.com/greggman/webgpu-utils/blob/dev/LICENSE.md), and [wgpu-matrix](https://github.com/greggman/wgpu-matrix/blob/main/LICENSE.md).
+
+## Screenshots
+
+![Examples app](screenshot/image-1.png)
+
+![More examples](screenshot/image-2.png)
