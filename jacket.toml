@@ -2,7 +2,7 @@
 version = "0.45.0"
 
 [dependencies]
-Microui-Jai = { git = "max3a3/Microui-Jai", rev = "e7309d2cf00af314ff68b09ee5fd6137376fdbb8", min-release-age = "0" }
+Microui-Jai = { git = "max3a3/Microui-Jai", rev = "7e84f70", min-release-age = "0" }
 
 [resolver]
 seed = "4awkht7t"
