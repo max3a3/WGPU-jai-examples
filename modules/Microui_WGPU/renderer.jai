@@ -4,7 +4,6 @@
 // Mu.Style font points at its Font, so create_renderer returns heap storage
 // and the caller keeps the pointer until release_renderer.
 #import "Extensions/WebGPU";
-Assets :: #import "Extensions/Assets";
 tgpu :: #import "T_WGPU";
 
 UI_SHADER_PATH :: "assets/microui/ui.wgsl";

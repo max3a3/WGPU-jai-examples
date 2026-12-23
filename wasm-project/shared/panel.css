@@ -1,0 +1,24 @@
+.mui-panel {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: min(300px, 100vw - 24px);
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mui-close {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  font-size: 16px;
+}
+.mui-label input:disabled {
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}

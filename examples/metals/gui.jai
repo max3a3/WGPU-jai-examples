@@ -9,8 +9,7 @@
 // exact upstream floats and add zero Steel writes.
 #import "Basic";
 #import "Extensions/WebGPU";
-Mu :: #import "Microui-Jai";
-mui :: #import "Microui_WGPU";
+#if OS != .WASM { Mu :: #import "Microui-Jai"; }
 
 METALS_GUI_PANE_NAME :: "Steel material";
 METALS_GUI_PANE_WIDTH :: 272;
@@ -21,57 +20,34 @@ METALS_GUI_FONT_SIZE :: 13;
 METALS_GUI_DIGITS: [5] s32 = .[0, 3, 2, 0, 4];
 
 Metals_Gui :: struct {
-    ctx: *Mu.Context;
-    style: *Mu.Style;
-    renderer: *mui.Renderer;
-    width, height: s32;
-    steel_color: Mu.Color;
-    scratch_color: Mu.Color;
+    using panel: mui.Panel;
+    steel_color, scratch_color: mui.RGBA;
     numeric: [5] float64;
-    pane_rect: Mu.Rect;
-    steel_row: mui.Rgba_Slider_Row;
-    scratch_row: mui.Rgba_Slider_Row;
-    numeric_rects: [5] Mu.Rect;
-    label_rects: [7] Mu.Rect;
-    rects_valid: bool;
     overlay_passes: s64;
-    active_source: support.Pointer_Source;
-    active_id: u32;
-    active: bool;
-    scroll_accum: float;
+    save_status: string;
+    last_save: Metals_Controls;
+    #if OS != .WASM {
+        width, height: s32;
+        pane_rect, save_rect: Mu.Rect;
+        steel_row: mui.Rgba_Slider_Row;
+        scratch_row: mui.Rgba_Slider_Row;
+        numeric_rects: [5] Mu.Rect;
+        label_rects: [7] Mu.Rect;
+        rects_valid: bool;
+        active_source: support.Pointer_Source;
+        active_id: u32;
+        active: bool;
+        scroll_accum: float;
+    }
 }
 
-// Creates the context, dark pane style and Microui_WGPU renderer borrowing
-// `root`. Creation returns after CPU-side setup: the caller owns the native
-// validation scope (push before calling, pop afterwards, release on error).
 metals_gui_new :: (gui: *Metals_Gui, root: *tgpu.Root, format: WGPUTextureFormat,
                    controls: *Metals_Controls) -> bool {
-    gui.ctx = New(Mu.Context);
-    if !gui.ctx return false;
-
-    gui.style = New(Mu.Style);
-    if !gui.style {
-        free(gui.ctx);
-        gui.ctx = null;
-        return false;
+    if !mui.init(*gui.panel, root, format, METALS_GUI_FONT_SIZE) return false;
+    #if OS != .WASM {
+        metals_gui_apply_style(gui.style);
+        gui.options = .NOTITLE | .NORESIZE;
     }
-    gui.style.* = gui.ctx.style.*;
-    gui.style.font = null;
-    gui.ctx.style = gui.style;
-    metals_gui_apply_style(gui.style);
-
-    ok: bool;
-    gui.renderer, ok = mui.create_renderer(root, gui.ctx, format);
-    if !ok {
-        metals_gui_release(gui);
-        return false;
-    }
-
-    if !mui.set_font_pixel_size(gui.renderer, METALS_GUI_FONT_SIZE) {
-        metals_gui_release(gui);
-        return false;
-    }
-
     gui.steel_color = .{ 0, 0, 0, 255 };
     gui.scratch_color = .{ 0, 0, 0, 255 };
     metals_gui_mirror(gui, controls);
@@ -82,18 +58,18 @@ metals_gui_new :: (gui: *Metals_Gui, root: *tgpu.Root, format: WGPUTextureFormat
 // field is zeroed, so a second call after an explicit release is a no-op.
 metals_gui_release :: (gui: *Metals_Gui) {
     if !gui return;
-    mui.release_renderer(gui.renderer);
-    free(gui.ctx);
-    free(gui.style);
+    mui.release(*gui.panel);
     gui.* = .{};
 }
 
+#if OS != .WASM {
 metals_gui_activate :: (gui: *Metals_Gui) -> *Mu.Context {
     prior := context.mu_ctx;
     context.mu_ctx = gui.ctx;
     return prior;
 }
 
+}
 // Mirrors the authoritative material values to the display bytes (nearest,
 // clamped) and the persistent numeric slots. Alpha stays at the frozen 255.
 metals_gui_mirror :: (gui: *Metals_Gui, controls: *Metals_Controls) {
@@ -109,7 +85,7 @@ metals_gui_mirror :: (gui: *Metals_Gui, controls: *Metals_Controls) {
 // Writes back only the RGB channels the widget changed this evaluation,
 // normalized to 0..1 at the material boundary. Alpha is never applied.
 metals_gui_apply_color :: (controls: *Metals_Controls, base: s32,
-                           before, after: Mu.Color) {
+                           before, after: mui.RGBA) {
     before_rgb: [3] u8 = .[before.r, before.g, before.b];
     after_rgb: [3] u8 = .[after.r, after.g, after.b];
     for channel: 0..2 {
@@ -121,9 +97,77 @@ metals_gui_apply_color :: (controls: *Metals_Controls, base: s32,
 // Evaluates the pane once. The caller keeps the final evaluation's command
 // text alive (temporary storage) until mui.frame consumes it.
 metals_gui_evaluate :: (gui: *Metals_Gui, controls: *Metals_Controls, width, height: s32) {
-    prior := metals_gui_activate(gui);
-    defer context.mu_ctx = prior;
+    panel := *gui.panel;
+    #if OS != .WASM prepare_material_panel(gui, width, height);
+    while mui.begin(panel, METALS_GUI_PANE_NAME) {
+        save := false;
+        if mui.header(panel, METALS_GUI_PANE_NAME) {
+            metals_gui_mirror(gui, controls);
+            before := gui.steel_color;
+            if mui.rgb(panel, "Steel", *gui.steel_color)
+                metals_gui_apply_color(controls, METALS_BASE_R, before, gui.steel_color);
+            #if OS != .WASM {
+                gui.rects_valid = true;
+                gui.steel_row = panel.last_color;
+                gui.label_rects[0] = gui.steel_row.label_rect;
+            }
+            before = gui.scratch_color;
+            if mui.rgb(panel, "Scratches", *gui.scratch_color)
+                metals_gui_apply_color(controls, METALS_SCRATCH_R, before, gui.scratch_color);
+            #if OS != .WASM {
+                gui.scratch_row = panel.last_color;
+                gui.label_rects[1] = gui.scratch_row.label_rect;
+            }
+            for index: 0..4 {
+                c := METALS_SCRATCH_SCALE + index;
+                if mui.slider(panel, METALS_CONTROL_NAMES[c], *gui.numeric[index],
+                              cast(float64) METALS_CONTROL_MIN[c], cast(float64) METALS_CONTROL_MAX[c],
+                              cast(float64) METALS_CONTROL_STEP[c], METALS_GUI_DIGITS[index])
+                    controls.values[c] = cast(float32) gui.numeric[index];
+                #if OS != .WASM {
+                    gui.numeric_rects[index] = panel.last_slider;
+                    gui.label_rects[2 + index] = panel.last_label;
+                }
+            }
+            if gui.save_status {
+                for value, i: controls.values {
+                    if value != gui.last_save.values[i] {
+                        gui.save_status = "";
+                        break;
+                    }
+                }
+            }
+            mui.row(panel, 1);
+            save = mui.button(panel, "Save");
+            #if OS != .WASM gui.save_rect = gui.ctx.last_rect;
+            if gui.save_status {
+                mui.row(panel, 1);
+                mui.label(panel, gui.save_status);
+            }
+        }
+        #if OS != .WASM gui.pane_rect = Mu.get_current_container().rect;
+        mui.end(panel);
 
+        // Finish the active UI context before a potentially suspending POST.
+        // Save before the next event can change the material.
+        if save {
+            gui.last_save = controls.*;
+            gui.save_status = ifx metals_save_settings(*gui.last_save) then "Saved" else "Save failed";
+        }
+        if !mui.pending(panel) break;
+    }
+    #if OS != .WASM {
+        if !gui.rects_valid {
+            gui.steel_row = .{};
+            gui.scratch_row = .{};
+            gui.numeric_rects = .{};
+            gui.label_rects = .{};
+        }
+    }
+}
+
+#if OS != .WASM {
+prepare_material_panel :: (gui: *Metals_Gui, width, height: s32) {
     gui.width = width;
     gui.height = height;
     gui.rects_valid = false;
@@ -135,80 +179,12 @@ metals_gui_evaluate :: (gui: *Metals_Gui, controls: *Metals_Controls, width, hei
 
     row_h := gui.style.size.y + gui.style.padding * 2;
     color_h := line + 8;
-    pane_h := row_h + 2 * color_h + 5 * row_h + gui.style.spacing * 8 + gui.style.padding * 2;
+    pane_h := row_h + 2 * color_h + 6 * row_h + gui.style.spacing * 9 + gui.style.padding * 2;
 
-    Mu.begin();
-    retained := Mu.get_container(METALS_GUI_PANE_NAME);
-    if retained.content_size.y > 0 pane_h = retained.content_size.y + gui.style.padding * 2;
-    pane_h = min(pane_h, max(height - 16, 1));
-    pane_rect := Mu.Rect.{ pane_x, pane_y, pane_w, pane_h };
-    retained.rect = pane_rect;
-    gui.pane_rect = pane_rect;
-
-    if Mu.begin_window(METALS_GUI_PANE_NAME, pane_rect, .NOTITLE | .NORESIZE) {
-        if Mu.header(METALS_GUI_PANE_NAME, .EXPANDED) {
-            gui.rects_valid = true;
-            metals_gui_mirror(gui, controls);
-
-            gui.steel_row = metals_gui_color_row(controls, METALS_BASE_R, *gui.steel_color, color_h, "Steel");
-            gui.label_rects[0] = gui.steel_row.label_rect;
-            gui.scratch_row = metals_gui_color_row(controls, METALS_SCRATCH_R, *gui.scratch_color, color_h, "Scratches");
-            gui.label_rects[1] = gui.scratch_row.label_rect;
-
-            for index: 0..4 metals_gui_numeric_row(gui, controls, cast(s32) index);
-        }
-        gui.pane_rect = Mu.get_current_container().rect;
-        Mu.end_window();
-    }
-    Mu.end();
-
-    if !gui.rects_valid {
-        gui.steel_row = .{};
-        gui.scratch_row = .{};
-        gui.numeric_rects = .{};
-        gui.label_rects = .{};
-    }
+    gui.bounds = .{pane_x, pane_y, pane_w, pane_h};
+    gui.fit_height = max(height - 16, 1);
 }
 
-metals_gui_color_row :: (controls: *Metals_Controls, base: s32, color: *Mu.Color,
-                          height: s32, label: string) -> mui.Rgba_Slider_Row {
-    before := color.*;
-    row := mui.rgba_sliders(color, height, edit_alpha = false, label = label);
-    if row.changed metals_gui_apply_color(controls, base, before, color.*);
-    return row;
-}
-
-// One labelled numeric row over a persistent float64 slot. Bounds and step
-// come from the METALS_CONTROL_* tables; a float32 is written back only when
-// the slider (or its number box) changed the slot this evaluation.
-metals_gui_numeric_row :: (gui: *Metals_Gui, controls: *Metals_Controls, index: s32) {
-    control := METALS_SCRATCH_SCALE + index;
-    slot := *gui.numeric[index];
-    before := slot.*;
-
-    Mu.layout_row(.[92, -64, -1], 0);
-    Mu.label(METALS_CONTROL_NAMES[control]);
-    gui.label_rects[2 + index] = context.mu_ctx.last_rect;
-
-    fmt: FormatFloat = .{ trailing_width = METALS_GUI_DIGITS[index], zero_removal = .NO };
-    // The pushed label scopes the slider's ID apart from the number box's:
-    // sharing one ID would let the number's update clear the slider's focus
-    // whenever the press is outside the number rect (the msdf-text pattern).
-    Mu.push_id(METALS_CONTROL_NAMES[control].data, METALS_CONTROL_NAMES[control].count);
-    Mu.slider(slot, cast(float64) METALS_CONTROL_MIN[control],
-              cast(float64) METALS_CONTROL_MAX[control],
-              cast(float64) METALS_CONTROL_STEP[control], fmt, .ALIGNCENTER);
-    gui.numeric_rects[index] = context.mu_ctx.last_rect;
-    Mu.pop_id();
-    Mu.number(slot, cast(float64) METALS_CONTROL_STEP[control], fmt, .ALIGNRIGHT);
-
-    slot.* = ifx slot.* == slot.* then clamp(slot.*, cast(float64) METALS_CONTROL_MIN[control],
-                                             cast(float64) METALS_CONTROL_MAX[control]) else before;
-    if slot.* != before controls.values[control] = cast(float32) slot.*;
-}
-
-// Input-only evaluation under its own temporary-storage mark, for the
-// pointer adapter (the command text is throwaway here).
 metals_gui_evaluate_scratch :: (gui: *Metals_Gui, controls: *Metals_Controls) {
     mark := get_temporary_storage_mark();
     defer set_temporary_storage_mark(mark);
@@ -279,6 +255,7 @@ metals_gui_apply_events :: (gui: *Metals_Gui, controls: *Metals_Controls,
     }
 }
 
+}
 // One frame: evaluate the pane, write the frame uniforms (the cached Steel
 // comparison coalesces every pre-frame change into at most one 80-byte
 // write), then submit the sphere pass and the overlay pass through one
@@ -300,24 +277,24 @@ metals_render_frame :: (scene: *Metals_Scene, depth: *Metals_Depth, gui: *Metals
     metals_gui_evaluate(gui, *scene.controls, width, height);
     if !write_metals_frame(scene, width, height, time_seconds) return .Failed;
 
-    gui_attachment := target.attachment;
-    gui_attachment.load_op = .Load;
-
     draws: [2] tgpu.Frame_Draw;
     count: s64;
     draws[count] = tgpu.frameDrawIndexed(target, scene.index_count);
     count += 1;
 
-    ui_draw, ui_count, ui_ok := mui.frame(gui.renderer, width, height, gui_attachment);
-    if !ui_ok return .Failed;
+    #if OS != .WASM {
+        ui_attachment := target.attachment;
+        ui_attachment.load_op = .Load;
+        ui_draw, ui_count, ui_ok := mui.frame(gui.renderer, width, height, ui_attachment);
+        if !ui_ok return .Failed;
 
-    if ui_count > 0 {
-        draws[count] = tgpu.frameDraw(ui_draw, ui_count);
-        count += 1;
+        if ui_count > 0 {
+            draws[count] = tgpu.frameDraw(ui_draw, ui_count);
+            count += 1;
+        }
     }
-
     outcome := tgpu.drawMany(array_view(draws, 0, count));
-    if outcome == .Drawn && ui_count > 0 gui.overlay_passes += 1;
+    if outcome == .Drawn && count > 1 gui.overlay_passes += 1;
     return outcome;
 }
 
@@ -333,29 +310,33 @@ metals_gui_rebuild_checked :: (instance: WGPUInstance, device: WGPUDevice, root:
 
     bundle, prepared := stage_metals_pipeline(root, scene, format);
 
-    ui_candidate: mui.Renderer_Pipeline;
-    ui_staged := false;
-    if prepared ui_candidate, ui_staged = mui.stage_renderer_pipeline(gui.renderer, format);
-
+    ui_staged := true;
+    #if OS != .WASM {
+        ui_candidate: mui.Renderer_Pipeline;
+        if prepared ui_candidate, ui_staged = mui.stage_renderer_pipeline(gui.renderer, format);
+    }
     error_type, message := webgpu_pop_error_scope(instance, device);
     if error_type != .NoError || !prepared || !ui_staged {
         if prepared {
             tgpu.release(*bundle.groups);
             tgpu.release(*bundle.pipeline);
         }
-        mui.release_renderer_pipeline(*ui_candidate);
+        #if OS != .WASM mui.release_renderer_pipeline(*ui_candidate);
         if error_type != .NoError log_error("metals: WebGPU % while rebuilding: %", error_type, message);
         return false;
     }
 
     release_metals_pipeline_state(scene);
     publish_metals_pipeline(scene, bundle);
-    mui.publish_renderer_pipeline(gui.renderer, ui_candidate);
+    #if OS != .WASM {
+        mui.publish_renderer_pipeline(gui.renderer, ui_candidate);
+    }
     return true;
 }
 
 #scope_file
 
+#if OS != .WASM {
 metals_gui_feed_scroll :: (gui: *Metals_Gui, controls: *Metals_Controls, x, y: s32, delta: float) {
     // Browser deltaY sign: positive wheel-down scrolls the pane down. The
     // scratch evaluation after the move establishes the pane as the scroll
@@ -374,6 +355,7 @@ metals_gui_point_in_rect :: (rect: Mu.Rect, x, y: s32) -> bool {
     return x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
 }
 
+}
 metals_gui_byte :: (value: float32) -> u8 {
     clamped := value;
     if clamped < 0 clamped = 0;
@@ -381,6 +363,7 @@ metals_gui_byte :: (value: float32) -> u8 {
     return cast(u8) (clamped * 255.0 + 0.5);
 }
 
+#if OS != .WASM {
 metals_gui_apply_style :: (style: *Mu.Style) {
     style.colors[Mu.Color_Type.TEXT] = .{ 235, 235, 235, 255 };
     style.colors[Mu.Color_Type.BORDER] = .{ 8, 8, 8, 255 };
@@ -398,4 +381,5 @@ metals_gui_apply_style :: (style: *Mu.Style) {
     style.colors[Mu.Color_Type.BASEFOCUS] = .{ 48, 48, 54, 255 };
     style.colors[Mu.Color_Type.SCROLLBASE] = .{ 30, 30, 34, 255 };
     style.colors[Mu.Color_Type.SCROLLTHUMB] = .{ 72, 72, 78, 255 };
+}
 }

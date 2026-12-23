@@ -20,7 +20,7 @@ frame :: (renderer: *Renderer, width, height: s32, attachment: tgpu.Color_Attach
 
     vertex_count = cast(u32) renderer.scratch.count;
     if vertex_count > 0 {
-        bytes := cast(u64) (renderer.scratch.count * size_of(Vertex));
+        bytes := cast(Native_Size) (renderer.scratch.count * size_of(Vertex));
         wgpuQueueWriteBuffer(renderer.root.queue, renderer.buffer.native_buffer, 0, renderer.scratch.data, bytes);
     }
 

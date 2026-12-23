@@ -37,6 +37,38 @@ It also overrides the generated host's `jai_canvas_size` with the live canvas di
 Asset fetches use `credentials: "same-origin"` and follow redirects so GitHub Codespaces
 port-forwarded pages can authenticate relative asset requests with their normal browser session.
 
+## Posting JSON
+
+`mui :: #import "Microui_WGPU";` exposes `mui.post_json(path, json)` for
+relative paths. On the web, `jai_asset_post_json` sends the caller's bytes
+as application/json relative to the same base used by `load_asset`.
+The AOT host suspends via JSPI until fetch completes. A 2xx response means
+success. Native calls create parent directories and write the supplied bytes
+relative to the working directory. Preserve the POST function in engine.mjs
+and its entry in aot_host.mjs when updating the generated host files.
+
+## Tweakpane panels
+
+The Metals and UI example pages set `data-ui="tweakpane"` on the body and
+link `panel.css`. Their build scripts call `build_panel.sh` with the absolute
+output directory. This installs the locked npm packages and bundles
+`tweakpane_host.mjs` with esbuild. Other pages skip that import entirely.
+The optional loader hook must be preserved when updating Jacket.
+
+For a browser smoke test, build both sites from the repository root and
+provide a Chromium executable with WebGPU, Vulkan SwiftShader and JSPI.
+
+```sh
+./wasm-project/ui-example/build.sh
+./wasm-project/metals/build.sh
+CHROME_BIN=/path/to/chromium npm --prefix wasm-project/shared test
+```
+
+The test serves the UI example through Playwright routing and runs Metals
+through its Express server on a temporary loopback port. It checks the circle
+pixel, queued edits, resize, material writes, Save and reload, failure
+feedback, panel lifetime and absence of the native UI shader and atlas.
+
 ## Refreshing the shared files
 
 When upgrading Jacket, rebuild an example and sync its generated host files

@@ -62,13 +62,24 @@ async function run() {
   attachCanvasInput(canvas, event => host.input(event));
   // Sound starts at the first click or key. Multiplayer goes over WebSocket: a browser has no UDP.
   Object.assign(host.functions, createAudioHost().functions, createWebSocketHost().functions);
+  let panel;
+  if (document.body.dataset.ui === "tweakpane") {
+    const { createTweakpaneHost } = await import("./tweakpane_host.mjs");
+    panel = createTweakpaneHost(canvas);
+    Object.assign(host.functions, panel.functions);
+  }
   canvas.focus();
 
   // Assets are fetched relative to this page's URL, so serving the build output under any path
   // works without hard-coding the deployment directory.
   const assetBase = new URL("./", document.baseURI).href;
   const program = await instantiateProgram(bytes, { host, output, assets: { base: assetBase }, args: [file] });
-  const { exitCode } = await program.run();
+  let exitCode;
+  try {
+    ({ exitCode } = await program.run());
+  } finally {
+    panel?.dispose();
+  }
 
   state.state = "exited";
   state.exitCode = exitCode;

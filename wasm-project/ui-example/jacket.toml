@@ -1,0 +1,6 @@
+[toolchain]
+version = "0.47.0"
+
+[project]
+entry = "../../examples/ui-example/main.jai"
+import-path = ["../../modules"]

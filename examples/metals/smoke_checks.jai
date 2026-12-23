@@ -202,7 +202,11 @@ metals_write_png :: (checks: *s64, failures: *s64, path: string, pixels: [] u8,
         return;
     }
     image := Image.{ width = width, height = height, format = .RGBA8, pixels = pixels };
-    png := encode_png(image);
+    png, error := encode_image(image, .PNG);
+    if error.kind != .NONE {
+        check(checks, failures, false, "could not encode %: %", path, error.message);
+        return;
+    }
     defer array_free(png);
     check(checks, failures, write_entire_file(path, png.data, png.count), "could not write %", path);
 }
@@ -381,6 +385,7 @@ metals_gui_checks :: (instance: WGPUInstance, device: WGPUDevice, root: *tgpu.Ro
     }
 
     metals_gui_initial_checks(instance, device, scene, *frame, *gui, checks, failures);
+    metals_save_checks(*gui, checks, failures);
     metals_gui_color_checks(instance, device, scene, *frame, *gui, checks, failures);
     metals_gui_numeric_checks(instance, device, scene, *frame, *gui, checks, failures);
     metals_gui_format_checks(instance, device, root, scene, *frame, *gui, checks, failures);
@@ -788,4 +793,63 @@ metals_gui_small_checks :: (instance: WGPUInstance, device: WGPUDevice, root: *t
 
 near_float :: (value, expected, tolerance: float) -> bool {
     return abs(value - expected) <= tolerance;
+}
+
+Test_Files :: #import "Extensions/File";
+
+// Exercise the real button without reading or replacing a user's preset.
+metals_save_checks :: (gui: *Metals_Gui, checks: *s64, failures: *s64) {
+    cwd := get_working_directory();
+    defer free(cwd);
+    folder, problem := Test_Files.make_temp_dir("metals-save-");
+    if Test_Files.failed(problem) {
+        check(checks, failures, false, "could not create temporary settings directory");
+        return;
+    }
+    defer Test_Files.remove_temp_dir(*folder);
+    if !cwd || !set_working_directory(folder.path) {
+        check(checks, failures, false, "could not enter temporary settings directory");
+        return;
+    }
+    defer set_working_directory(cwd);
+
+    controls := default_metals_controls();
+    controls.values[METALS_BASE_R] = 0.1234567;
+    controls.values[METALS_RELIEF] = 0.0075;
+    r := gui.save_rect;
+    x := r.x + r.w / 2;
+    y := r.y + r.h / 2;
+    metals_gui_apply_events(gui, *controls, .[
+        metals_gui_pointer(.DOWN, x, y), metals_gui_pointer(.UP, x, y),
+    ]);
+    loaded := default_metals_controls();
+    loaded.selected = METALS_RELIEF;
+    check(checks, failures, gui.save_status == "Saved" && metals_load_settings(*loaded),
+          "Save button did not persist settings");
+    check(checks, failures, loaded.selected == METALS_RELIEF, "load changed keyboard selection");
+    for value, i: controls.values {
+        check(checks, failures, loaded.values[i] == value, "material % failed round trip", i);
+    }
+
+    bad := metals_settings(*controls);
+    bad.baseColor[0] = 0.9;
+    bad.shininess = 999;
+    text := Json.to_json(bad);
+    defer free(text);
+    for invalid: string.["{", "{}", text] {
+        check(checks, failures, !metals_decode_settings(*loaded, invalid) &&
+              loaded.values[METALS_BASE_R] == controls.values[METALS_BASE_R],
+              "invalid settings changed the material");
+    }
+
+    path := "nested/settings/test.json";
+    for body: string.["{\"name\":\"café\"}", "{}", ""] {
+        wrote := mui.post_json(path, body);
+        actual, ok := read_entire_file(path, log_errors = false);
+        defer free(actual);
+        check(checks, failures, wrote && ok && actual == body, "incorrect bytes in %", path);
+    }
+    for invalid: string.["", "/file", "../file", "a/../b", "a//b", "a/", "a\\b", "c:file", "a\0b", "material.json/file"] {
+        check(checks, failures, !mui.post_json(invalid, "{}"), "accepted invalid path %", invalid);
+    }
 }

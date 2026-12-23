@@ -124,7 +124,9 @@ Ui_Candidates :: struct {
     circle_pipeline: tgpu.Bound_Render_Pipeline;
     circle_groups: tgpu.Reflected_Bind_Groups;
     circle_state: tgpu.Draw_State;
-    ui_pipeline: mui.Renderer_Pipeline;
+    #if OS != .WASM {
+        ui_pipeline: mui.Renderer_Pipeline;
+    }
 }
 
 ui_example_stage_rebuild :: (root: *tgpu.Root, scene: *Ui_Example_Scene,
@@ -137,19 +139,22 @@ ui_example_stage_rebuild :: (root: *tgpu.Root, scene: *Ui_Example_Scene,
     candidates.circle_groups = bundle.groups;
     candidates.circle_state = bundle.state;
 
-    candidates.ui_pipeline, success = mui.stage_renderer_pipeline(scene.ui.renderer, format);
-    if !success {
-        ui_example_release_candidates(*candidates);
-        return .{}, false;
+    #if OS != .WASM {
+        candidates.ui_pipeline, success = mui.stage_renderer_pipeline(scene.ui.renderer, format);
+        if !success {
+            ui_example_release_candidates(*candidates);
+            return .{}, false;
+        }
     }
-
     return candidates, true;
 }
 
 ui_example_release_candidates :: (candidates: *Ui_Candidates) {
     tgpu.release(*candidates.circle_groups);
     tgpu.release(*candidates.circle_pipeline);
-    mui.release_renderer_pipeline(*candidates.ui_pipeline);
+    #if OS != .WASM {
+        mui.release_renderer_pipeline(*candidates.ui_pipeline);
+    }
     candidates.* = .{};
 }
 
@@ -159,8 +164,9 @@ ui_example_publish_rebuild :: (scene: *Ui_Example_Scene, candidates: *Ui_Candida
     tgpu.release(*scene.circle_groups);
     tgpu.release(*scene.circle_pipeline);
 
-    mui.publish_renderer_pipeline(scene.ui.renderer, candidates.ui_pipeline);
-
+    #if OS != .WASM {
+        mui.publish_renderer_pipeline(scene.ui.renderer, candidates.ui_pipeline);
+    }
     scene.circle_pipeline = candidates.circle_pipeline;
     scene.circle_groups = candidates.circle_groups;
     scene.circle_state = candidates.circle_state;
@@ -238,15 +244,11 @@ ui_example_render :: (root: *tgpu.Root, scene: *Ui_Example_Scene, width, height:
 
     circle_attachment: tgpu.Color_Attachment;
     circle_attachment.clear_value = UI_CLEAR;
-    ui_attachment: tgpu.Color_Attachment;
-    ui_attachment.load_op = .Load;
 
     if canvas {
         circle_attachment.context = canvas;
-        ui_attachment.context = canvas;
     } else {
         circle_attachment.view = view;
-        ui_attachment.view = view;
     }
 
     circle_target := tgpu.withColorAttachment(scene.circle_state, circle_attachment);
@@ -262,14 +264,17 @@ ui_example_render :: (root: *tgpu.Root, scene: *Ui_Example_Scene, width, height:
     draws[count] = tgpu.frameDraw(circle_target, 3);
     count += 1;
 
-    ui_draw, ui_count, ui_ok := mui.frame(scene.ui.renderer, width, height, ui_attachment);
-    if !ui_ok return .Failed;
+    #if OS != .WASM {
+        ui_attachment := circle_attachment;
+        ui_attachment.load_op = .Load;
+        ui_draw, ui_count, ui_ok := mui.frame(scene.ui.renderer, width, height, ui_attachment);
+        if !ui_ok return .Failed;
 
-    if ui_count > 0 {
-        draws[count] = tgpu.frameDraw(ui_draw, ui_count);
-        count += 1;
+        if ui_count > 0 {
+            draws[count] = tgpu.frameDraw(ui_draw, ui_count);
+            count += 1;
+        }
     }
-
     return tgpu.drawMany(array_view(draws, 0, count));
 }
 

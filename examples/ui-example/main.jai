@@ -10,6 +10,39 @@ support :: #import "Example_Support";
 tgpu :: #import "T_WGPU";
 #load "scene.jai";
 
+#if OS == .WASM {
+#load "../browser_panel.jai";
+main :: () {
+    if !run_browser() exit(1);
+}
+
+run_browser_scene :: (instance: WGPUInstance, device: WGPUDevice, surface: WGPUSurface,
+                      root: *tgpu.Root, canvas: *tgpu.Canvas_Context) -> bool {
+    scene, ok := ui_example_create_checked(instance, device, root, tgpu.contextFormat(canvas));
+    if !ok return false;
+    defer ui_example_release(*scene);
+
+    while true {
+        mark := get_temporary_storage_mark();
+        defer set_temporary_storage_mark(mark);
+        support.poll_events();
+        if ui_process_keys(*scene.ui) break;
+        wgpuInstanceProcessEvents(instance);
+        width, height, status := tgpu.contextRefreshSize(canvas, root);
+        if status == .FAILED return false;
+        if status == .REBUILD_REQUIRED {
+            if !ui_example_rebuild_checked(instance, device, root, *scene, tgpu.contextFormat(canvas)) return false;
+            tgpu.contextRebuildComplete(canvas);
+        } else if status != .SUSPENDED {
+            outcome := ui_example_render(root, *scene, width, height, canvas = canvas);
+            if outcome == .Failed return false;
+            if outcome == .Drawn continue;
+        }
+        webgpu_present(surface);
+    }
+    return true;
+}
+} else {
 main :: () {
     args := get_command_line_arguments();
     frame_limit: s32;
@@ -76,20 +109,7 @@ run_window :: (frame_limit: s32) -> bool {
         support.pointer_update_window_events(app.window, *drag, events = *pointer_events,
                                               ordered_wheel = true);
 
-        quit := false;
-
-        for events_this_frame {
-            if it.type == .QUIT quit = true;
-            if it.type == .KEYBOARD && it.key_pressed {
-                if it.key_code == .ESCAPE quit = true;
-                if it.key_code == cast(support.Input.Key_Code) #char "R" ui_select(*scene.ui, .Red);
-                if it.key_code == cast(support.Input.Key_Code) #char "G" ui_select(*scene.ui, .Green);
-                if it.key_code == cast(support.Input.Key_Code) #char "W" ui_reopen(*scene.ui);
-            }
-        }
-
-        if quit break;
-
+        if ui_process_keys(*scene.ui) break;
         ui_apply_events(*scene.ui, pointer_events);
 
         wgpuInstanceProcessEvents(app.instance);
@@ -134,4 +154,17 @@ run_window :: (frame_limit: s32) -> bool {
 
     print("ui-example: drew % frames\n", frames);
     return true;
+}
+}
+
+ui_process_keys :: (ui: *Ui_State) -> bool {
+    for events_this_frame {
+        if it.type == .QUIT return true;
+        if it.type != .KEYBOARD || !it.key_pressed continue;
+        if it.key_code == .ESCAPE return true;
+        if it.key_code == cast(support.Input.Key_Code) #char "R" ui_select(ui, .Red);
+        if it.key_code == cast(support.Input.Key_Code) #char "G" ui_select(ui, .Green);
+        if it.key_code == cast(support.Input.Key_Code) #char "W" ui_reopen(ui);
+    }
+    return false;
 }

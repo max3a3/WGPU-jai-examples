@@ -2,6 +2,7 @@
 #if OS == .WASM {
     #load "pointer.jai";
     #load "orbit_camera.jai";
+    #load "clock.jai";
     #load "obj.jai";
 } else {
     #load "device.jai";

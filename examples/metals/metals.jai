@@ -2,9 +2,11 @@
 // initial pipeline and every format variant; the client supplies only mesh, entries and typed values.
 #import "Basic";
 #import "Extensions/WebGPU";
+mui :: #import "Microui_WGPU";
 #load "geometry.jai";
 #load "camera.jai";
 #load "materials.jai";
+#load "persistence.jai";
 
 Metals_Vertex :: mg_Vertex;
 
@@ -59,7 +61,7 @@ Metals_Scene :: struct {
     stats: Metals_Stats;
 }
 
-create_metals_scene :: (root: *tgpu.Root, format: WGPUTextureFormat) -> scene: Metals_Scene, success: bool {
+create_metals_scene :: (root: *tgpu.Root, format: WGPUTextureFormat, controls: Metals_Controls) -> scene: Metals_Scene, success: bool {
     if !root || root.closed {
         log_error("metals: create_metals_scene needs a live root");
         return .{}, false;
@@ -80,7 +82,7 @@ create_metals_scene :: (root: *tgpu.Root, format: WGPUTextureFormat) -> scene: M
         return .{}, false;
     }
 
-    scene.controls = default_metals_controls();
+    scene.controls = controls;
     scene.format = format;
     scene.camera = metals_camera_start(1, 1);
     scene.vertex_layout = tgpu.vertexLayout(Metals_Vertex);
@@ -207,9 +209,9 @@ release_metals_scene :: (scene: *Metals_Scene) {
 }
 
 create_metals_scene_checked :: (instance: WGPUInstance, device: WGPUDevice, root: *tgpu.Root,
-                                format: WGPUTextureFormat) -> scene: Metals_Scene, success: bool {
+                                format: WGPUTextureFormat, controls: Metals_Controls) -> scene: Metals_Scene, success: bool {
     wgpuDevicePushErrorScope(device, .Validation);
-    scene, success = create_metals_scene(root, format);
+    scene, success = create_metals_scene(root, format, controls);
     error_type, message := webgpu_pop_error_scope(instance, device);
     if error_type != .NoError {
         release_metals_scene(*scene);

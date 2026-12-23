@@ -13,9 +13,10 @@ in `gui.jai`.
 | `geometry.jai` | CPU-only 49 × 25 UV sphere and `u16` indices, shared with the Jacket geometry tests. |
 | `camera.jai` | Fixed view, size-cached projection/view-projection and per-frame model values. |
 | `materials.jai` | Material defaults/ranges, native controls and the packed steel host record. |
+| `persistence.jai` | Typed JSON save and startup load of the eleven material values. |
 | `gui.jai` | Steel material pane state/widgets, ordered pointer adapter, combined sphere+overlay frame and staged format rebuild. |
 | `metals.jai` | Owned WGSL snapshot, typed resources, reflected pipeline/groups, depth and indexed draw. |
-| `main.jai` | Native window, keyboard + pane pointer input, frame clock, resize/suspend and surface-format recovery. |
+| `main.jai` | Native/browser window, keyboard + pane pointer input, frame clock, resize/suspend and surface-format recovery. |
 | `smoke.jai` | Headless validation, deterministic frames, material variants, resize and rebuild checks. |
 | `smoke_support.jai` | Offscreen colour/depth targets, readback and pixel helpers. |
 | `smoke_checks.jai` | CPU defaults/ranges/control checks, silhouette statistics, pipeline-rebuild and pane checks. |
@@ -68,6 +69,48 @@ Pop-Location
 
 A missing or empty staged WGSL file fails with its asset path. `specular.wgsl` is intentionally not
 loaded: upstream `main.ts` does not use it.
+
+### Browser WebAssembly build
+
+The browser uses the same Jai material controls and sphere renderer as the
+native example. [Microui_WGPU](../../modules/Microui_WGPU) routes panel
+declarations to Tweakpane. The build stages the vertex and steel shaders
+and bundles the [shared browser host](../../wasm-project/shared/README.md).
+It requires Jacket 0.47.0, LLD, Node.js and npm.
+
+```sh
+./wasm-project/metals/build.sh
+npm --prefix wasm-project/metals start
+```
+
+Open `http://127.0.0.1:8083` in a browser supporting WebGPU and WebAssembly
+JSPI. Click either swatch to open its RGB picker or enter `#RRGGBB` directly.
+The five material sliders remain numeric. Click the pane
+title to collapse it. With canvas focus, use Up/Down to select a control,
+Left/Right to adjust it, W to reopen the panel, and Escape to exit.
+
+## Saving a material
+
+Click **Save** in the Steel material panel to write both colors and all five
+numbers. Look for **Saved** or **Save failed** below the button. The next
+launch or page reload reads `material.json` before the first frame. Missing
+or invalid presets leave the built-in defaults intact. Edits stay in memory
+until you click Save.
+
+The build script installs the Express dependencies. The local server serves
+the site and handles GET and POST at `/material.json`. It keeps the file in
+`wasm-project/metals/`, outside the build output. Use `PORT` to change the
+listening port. This is a single shared preset for local development. A
+plain static server cannot save changes.
+
+Native runs write `material.json` in the working directory. To share the
+browser preset, launch the native executable from `wasm-project/metals/`
+with its shader assets staged beside the executable. Jacket's asset loader
+also checks beside the executable if the working directory has no preset.
+
+Run `npm --prefix wasm-project/metals test` for endpoint and transport
+checks. The [browser smoke test](../../wasm-project/shared/README.md)
+uses temporary storage and verifies save and reload without touching your preset.
 
 ## Controls
 

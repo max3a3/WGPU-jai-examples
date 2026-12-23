@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jai WebGPU Color</title>
+  <link rel="stylesheet" href="./panel.css">
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 14px system-ui, sans-serif;
+      background: #111318;
+      color: #c9ced8;
+    }
+
+    body {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) 32px;
+      height: 100vh;
+      margin: 0;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    #status {
+      box-sizing: border-box;
+      height: 32px;
+      padding: 8px 12px;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body data-ui="tweakpane" data-wasm="ui-example.wasm">
+  <canvas id="screen" width="1280" height="720" tabindex="0"></canvas>
+  <div id="status">Loading WebAssembly and WebGPU...</div>
+  <script type="module" src="./loader.mjs"></script>
+</body>
+</html>

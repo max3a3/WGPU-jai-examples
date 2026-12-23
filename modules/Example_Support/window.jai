@@ -91,28 +91,10 @@ close_window :: (app: *Window_App) {
         app.instance = null;
     }
     if app.window != WT.INVALID_WINDOW {
-        #if OS == .WINDOWS {
-            Windows.DestroyWindow(app.window);
-        } else #if OS == .MACOS {
-            Cocoa.close_window(cast(*void) app.window);
-        } else #if OS == .LINUX {
-            for window: X11.x_global_windows {
-                if window != app.window continue;
-                X11.XDestroyWindow(X11_Connection.get_display(), window);
-                X11_Connection.release_window(window);
-                break;
-            }
-        }
+        Desktop.close_window(app.window);
         app.window = WT.INVALID_WINDOW;
     }
 }
 
 #scope_file
-#if OS == .WINDOWS {
-    Windows :: #import "Windows";
-} else #if OS == .MACOS {
-    Cocoa :: #import "internal/window/cocoa";
-} else #if OS == .LINUX {
-    X11 :: #import "X11";
-    X11_Connection :: #import "internal/window/connection";
-}
+Desktop :: #import "Extensions/Desktop";

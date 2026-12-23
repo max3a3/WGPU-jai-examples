@@ -6,7 +6,21 @@ pressing `R`/`G`) resets the sliders to that preset; dragging the sliders fine-t
 the circle color directly. The choice persists until changed. The circle stays round
 at any window size. Escape or closing the window quits.
 
-## Build and run
+## Browser build
+
+The same Jai controls drive a Tweakpane panel in the browser. WebGPU draws
+the circle. Click the swatch to edit color and opacity or enter `#RRGGBBAA`.
+With Jacket 0.47.0, LLD, Node.js and npm available, run
+
+```sh
+./wasm-project/ui-example/build.sh
+python3 -m http.server -d wasm-project/ui-example/target/out/web/debug
+```
+
+Open `http://localhost:8000` in a browser with WebGPU and WebAssembly JSPI.
+With canvas focus, R and G select presets, W reopens the panel and Escape exits.
+
+## Native build and run
 
 ```powershell
 jaic -import_dir modules examples/ui-example/main.jai -exe .build/ui-example.exe

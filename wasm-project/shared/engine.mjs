@@ -9,8 +9,8 @@
 // (`crypto.getRandomValues`); a host function of the same name takes its place.
 //
 // `assets` (optional) lets Extensions/Assets fetch files: `{ base, limit }`. `load_asset(path)`
-// fetches `path` resolved against the `base` URL (a directory), with no credentials and no
-// redirects, refusing paths that leave it and responses over `limit` bytes (16 MiB by default).
+// fetches relative to the page asset base with same-origin credentials and a 16 MiB default
+// response limit. Microui_WGPU sends JSON relative to that same base.
 // The engine also answers `jai_host_provides` for every function it and `host` offer.
 export async function createEngine(wasmBytes, { host, assets } = {}) {
   const module = await WebAssembly.compile(wasmBytes);
@@ -214,6 +214,22 @@ export function assetFunctions({ base, limit = 16 * 1024 * 1024 }, view, address
     } catch { return 0; }
   }
   return {
+    async jai_asset_post_json([at, length, body, size]) {
+      try {
+        const path = decoder.decode(view(Uint8Array, at, address(length), "asset path"));
+        if (!relative(path)) return 0;
+        const url = new URL(path, root);
+        if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname) ||
+            (page && url.origin !== new URL(page).origin)) return 0;
+        // Snapshot before suspension. The WASM heap may grow during fetch.
+        const bytes = view(Uint8Array, body, address(size), "JSON body").slice();
+        const response = await fetch(url, {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: bytes,
+          mode: "same-origin", credentials: "same-origin", redirect: "follow",
+        });
+        return response.ok ? 1 : 0;
+      } catch { return 0; }
+    },
     jai_asset_fetch([at, length]) {
       let path;
       try { path = decoder.decode(view(Uint8Array, at, address(length), "asset path")); } catch { return 0; }

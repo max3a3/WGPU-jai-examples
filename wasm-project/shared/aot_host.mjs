@@ -18,7 +18,7 @@ import { pointerSize, readImports } from "./wasm_imports.mjs";
 
 const WASI = "wasi_snapshot_preview1";
 // Host functions that wait for the page, whatever host provides them.
-const SUSPENDING = ["jai_webgpu_wait", "jai_asset_fetch"];
+const SUSPENDING = ["jai_webgpu_wait", "jai_asset_fetch", "jai_asset_post_json"];
 
 const utf8 = new TextDecoder();
 const scratch = new DataView(new ArrayBuffer(8));

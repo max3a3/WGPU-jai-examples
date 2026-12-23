@@ -83,7 +83,7 @@ run_smoke :: (png_path: string) -> bool {
 
     // Scene creation includes one owned file reflection, native compilation, reflected layouts,
     // uniforms, groups and indexed-state binding. Setup and smoke draws stay scoped.
-    scene, scene_ok := create_metals_scene_checked(instance, device, *root, SMOKE_FORMAT);
+    scene, scene_ok := create_metals_scene_checked(instance, device, *root, SMOKE_FORMAT, default_metals_controls());
     defer release_metals_scene(*scene);
     frame: Metals_Frame;
     defer release_metals_frame(*frame);

@@ -1,5 +1,65 @@
 # Microui_WGPU
 
+## Portable panels
+
+Import `Microui_WGPU` on both targets. Native panels use MicroUI and the
+renderer below. On WASM, the module imports synchronous Tweakpane functions
+from the [shared browser host](../../wasm-project/shared/README.md).
+Browser CSS handles text. Only the scene uses WebGPU.
+
+Initialize a panel once with `mui.init(*panel, root, format)`, check the
+boolean result, and call `mui.release(*panel)` before destroying the root.
+Keep the panel and bound values alive across frames. The optional fourth
+argument to initialization sets the native font size.
+
+```jai
+while mui.begin(*panel, "Color") {
+    mui.row(*panel, 2);
+    if mui.button(*panel, "Red") color = .{255, 0, 0, 255};
+    if mui.button(*panel, "Green") color = .{0, 255, 0, 255};
+    mui.rgba(*panel, "RGBA", *color);
+    mui.end(*panel);
+    if !mui.pending(*panel) break;
+}
+```
+
+Use `mui.RGBA` for four byte channels. Each `mui.rgb` or `mui.rgba` call
+edits one color. On the web, click the swatch to expand Tweakpane’s color
+picker or type a hex value. `rgb` uses `#RRGGBB` and leaves alpha untouched.
+`rgba` uses `#RRGGBBAA` and enables opacity editing. Native builds keep the
+MicroUI channel sliders and swatch.
+`slider` takes a persistent float64 pointer, minimum, maximum, step and
+decimal precision. Color and number controls return true on edits.
+`header` starts a collapsible section. Keep labels stable within a section
+so the browser can reuse controls. The loop drains input in order before
+the scene reads the values. A closed panel returns false from `begin`.
+Use `mui.reopen(*panel, title)` to show it again.
+
+[Color](../../examples/ui-example/ui.jai) and
+[Metals](../../examples/metals/gui.jai) demonstrate native pointer handling,
+layout and integration of the native overlay with the scene draw.
+
+## Saving JSON
+
+Import `mui :: #import "Microui_WGPU";` and call `mui.post_json(path, json)`
+with a relative asset path and a serialized JSON string. The call needs no
+panel or renderer. It returns a boolean and leaves ownership of the string
+with the caller.
+
+```jai
+json := Json.to_json(settings, pretty = true);
+defer free(json);
+saved := mui.post_json("material.json", json);
+```
+
+Native builds create missing parent directories and write the bytes relative
+to the working directory. WASM builds use the shared browser host to POST to
+the same asset base as `Extensions/Assets.load_asset`. The call waits for
+the response and returns true on HTTP 2xx. See the
+[Metals persistence example](../../examples/metals/persistence.jai).
+
+## Native renderer
+
 A shared WebGPU renderer for [Microui-Jai](../Microui-Jai) command lists,
 built on [T_WGPU](../T_WGPU). One `Renderer` per UI turns one finished
 MicroUI command list into ordered rectangles and text in a single
