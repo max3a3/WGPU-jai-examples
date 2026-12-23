@@ -78,7 +78,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const server = metalsApp().listen(
-    Number(process.env.PORT ?? 8083),
+    Number(process.env.PORT ?? 8085),
     "127.0.0.1",
     () => {
       console.log("Metals at http://127.0.0.1:" + server.address().port);
